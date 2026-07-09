@@ -64,7 +64,9 @@ function customizeEcosystem(base: Ecosystem, prompt: string): Ecosystem {
   };
 }
 
-export async function generateEcosystem(prompt: string): Promise<Ecosystem> {
+export async function generateEcosystem(
+  prompt: string
+): Promise<{ ecosystem: Ecosystem; source: "openrouter" | "mock" }> {
   if (isOpenRouterConfigured()) {
     try {
       const parsed = await openRouterJSON<{
@@ -84,24 +86,29 @@ export async function generateEcosystem(prompt: string): Promise<Ecosystem> {
 
       if (parsed?.nodes?.length) {
         return {
-          id: `ai-${Date.now()}`,
-          name: parsed.name,
-          description: parsed.description,
-          confidence: parsed.confidence ?? 0.85,
-          dependencies: parsed.dependencies ?? [],
-          nodes: generatePositions(parsed.nodes),
-          edges: parsed.edges ?? [],
-          createdAt: new Date().toISOString(),
+          source: "openrouter",
+          ecosystem: {
+            id: `ai-${Date.now()}`,
+            name: parsed.name,
+            description: parsed.description,
+            confidence: parsed.confidence ?? 0.85,
+            dependencies: parsed.dependencies ?? [],
+            nodes: generatePositions(parsed.nodes),
+            edges: parsed.edges ?? [],
+            createdAt: new Date().toISOString(),
+          },
         };
       }
-    } catch {
-      // Fall through to mock
+
+      console.warn("OpenRouter returned empty ecosystem, falling back to mock");
+    } catch (error) {
+      console.warn("OpenRouter ecosystem generation failed, falling back to mock:", error);
     }
   }
 
   const templateKey = detectTemplate(prompt);
   const base = PREBUILT_ECOSYSTEMS[templateKey] || PREBUILT_ECOSYSTEMS["saas-company"];
-  return customizeEcosystem(base, prompt);
+  return { ecosystem: customizeEcosystem(base, prompt), source: "mock" };
 }
 
 function findPrimaryNode(ecosystem: Ecosystem, decision: string): string {

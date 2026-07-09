@@ -3,6 +3,8 @@ import { simulateDecision } from "@/lib/ai-service";
 import { saveSimulation } from "@/lib/supabase-service";
 import type { Ecosystem, Timeline } from "@/types";
 
+export const maxDuration = 30;
+
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
