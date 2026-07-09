@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateEcosystem, getEcosystemById } from "@/lib/ai-service";
+import { saveEcosystem } from "@/lib/supabase-service";
+import { isSupabaseConfigured } from "@/lib/supabase/server";
 
 export async function POST(request: NextRequest) {
   try {
@@ -9,7 +11,15 @@ export async function POST(request: NextRequest) {
     if (ecosystemId) {
       const existing = getEcosystemById(ecosystemId);
       if (existing) {
-        return NextResponse.json({ ecosystem: existing });
+        let supabaseId: string | null = null;
+        if (isSupabaseConfigured()) {
+          supabaseId = await saveEcosystem(prompt || existing.description, existing);
+        }
+        return NextResponse.json({
+          ecosystem: existing,
+          supabaseId,
+          persisted: Boolean(supabaseId),
+        });
       }
     }
 
@@ -18,7 +28,13 @@ export async function POST(request: NextRequest) {
     }
 
     const ecosystem = await generateEcosystem(prompt);
-    return NextResponse.json({ ecosystem });
+    const supabaseId = await saveEcosystem(prompt, ecosystem);
+
+    return NextResponse.json({
+      ecosystem,
+      supabaseId,
+      persisted: Boolean(supabaseId),
+    });
   } catch (error) {
     console.error("Ecosystem generation error:", error);
     return NextResponse.json({ error: "Failed to generate ecosystem" }, { status: 500 });

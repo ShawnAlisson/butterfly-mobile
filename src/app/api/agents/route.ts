@@ -1,15 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { generateAgentPerspectives } from "@/lib/ai-service";
-import type { Ecosystem } from "@/types";
 
-export async function POST(request: NextRequest) {
+export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { ecosystem, nodeId, decision } = body as {
-      ecosystem: Ecosystem;
-      nodeId: string;
-      decision?: string;
-    };
+    const { ecosystem, nodeId, decision } = body;
 
     if (!ecosystem || !nodeId) {
       return NextResponse.json(
@@ -18,7 +13,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const perspectives = generateAgentPerspectives(
+    const perspectives = await generateAgentPerspectives(
       ecosystem,
       nodeId,
       decision || "Strategic change under consideration"

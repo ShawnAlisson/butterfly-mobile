@@ -9,6 +9,7 @@ import type {
   AgentRole,
 } from "@/types";
 import { PREBUILT_ECOSYSTEMS } from "./mock-data";
+import { isOpenRouterConfigured, openRouterJSON } from "./openrouter";
 
 const ECOSYSTEM_TEMPLATES: Record<string, Partial<Ecosystem>> = {
   saas: PREBUILT_ECOSYSTEMS["saas-company"],
@@ -64,43 +65,34 @@ function customizeEcosystem(base: Ecosystem, prompt: string): Ecosystem {
 }
 
 export async function generateEcosystem(prompt: string): Promise<Ecosystem> {
-  const apiKey = process.env.OPENAI_API_KEY;
-
-  if (apiKey) {
+  if (isOpenRouterConfigured()) {
     try {
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
+      const parsed = await openRouterJSON<{
+        name: string;
+        description: string;
+        confidence: number;
+        dependencies: string[];
+        nodes: EcosystemNode[];
+        edges: EcosystemEdge[];
+      }>([
+        {
+          role: "system",
+          content: `You are an ecosystem modelling AI for Butterfly AI, a decision impact simulator. Return JSON with: name, description, confidence (0-1), dependencies (string array), nodes (array with id, name, icon emoji, description, healthScore 0-100, importance as critical|high|medium|low, metric, metricValue, connections string array of node ids), edges (array with id, source, target, strength 0-1). Create 8-12 interconnected nodes representing a realistic organisational ecosystem.`,
         },
-        body: JSON.stringify({
-          model: "gpt-4o-mini",
-          messages: [
-            {
-              role: "system",
-              content: `You are an ecosystem modelling AI. Return JSON with: name, description, confidence (0-1), dependencies (string array), nodes (array with id, name, icon emoji, description, healthScore 0-100, importance, metric, metricValue, connections string array), edges (array with id, source, target, strength 0-1). Create 8-12 interconnected nodes.`,
-            },
-            { role: "user", content: prompt },
-          ],
-          response_format: { type: "json_object" },
-        }),
-      });
+        { role: "user", content: prompt },
+      ]);
 
-      if (response.ok) {
-        const data = await response.json();
-        const parsed = JSON.parse(data.choices[0].message.content);
-        const ecosystem: Ecosystem = {
+      if (parsed?.nodes?.length) {
+        return {
           id: `ai-${Date.now()}`,
           name: parsed.name,
           description: parsed.description,
-          confidence: parsed.confidence,
-          dependencies: parsed.dependencies,
+          confidence: parsed.confidence ?? 0.85,
+          dependencies: parsed.dependencies ?? [],
           nodes: generatePositions(parsed.nodes),
-          edges: parsed.edges,
+          edges: parsed.edges ?? [],
           createdAt: new Date().toISOString(),
         };
-        return ecosystem;
       }
     } catch {
       // Fall through to mock
@@ -297,6 +289,50 @@ export async function simulateDecision(
 ): Promise<SimulationResult> {
   const primaryNodeId = findPrimaryNode(ecosystem, decision);
   const rippleOrder = getConnectedNodes(ecosystem, primaryNodeId);
+
+  if (isOpenRouterConfigured()) {
+    try {
+      const nodeSummary = ecosystem.nodes
+        .map((n) => `${n.name} (${n.metric}: ${n.metricValue}, health: ${n.healthScore}%)`)
+        .join(", ");
+
+      const parsed = await openRouterJSON<{
+        summary: string;
+        confidence: number;
+        directImpact: ImpactEffect[];
+        indirectImpact: ImpactEffect[];
+        positiveEffects: string[];
+        negativeEffects: string[];
+      }>([
+        {
+          role: "system",
+          content: `You are Butterfly AI's decision impact simulator. Analyse how a decision ripples through an organisational ecosystem over time. Return JSON with: summary (2 sentences), confidence (0-1), directImpact and indirectImpact (arrays with nodeId, nodeName, change as percentage number, direction as positive|negative|neutral, description, delay as step number 0-5), positiveEffects and negativeEffects (string arrays). Be realistic with interconnected impacts.`,
+        },
+        {
+          role: "user",
+          content: `Ecosystem: ${ecosystem.name}\nNodes: ${nodeSummary}\nDecision: ${decision}\nTimeline: ${timeline}\nPrimary affected node: ${primaryNodeId}\nRipple order: ${rippleOrder.join(" → ")}`,
+        },
+      ]);
+
+      if (parsed?.directImpact?.length) {
+        return {
+          id: `sim-${Date.now()}`,
+          decision,
+          timeline,
+          directImpact: parsed.directImpact,
+          indirectImpact: parsed.indirectImpact ?? [],
+          positiveEffects: parsed.positiveEffects ?? [],
+          negativeEffects: parsed.negativeEffects ?? [],
+          confidence: parsed.confidence ?? 0.82,
+          summary: parsed.summary,
+          rippleOrder,
+        };
+      }
+    } catch {
+      // Fall through to rule-based simulation
+    }
+  }
+
   const { direct, indirect, positive, negative } = generateImpacts(
     ecosystem,
     decision,
@@ -364,11 +400,11 @@ const NODE_AGENT_MAP: Record<string, AgentRole[]> = {
   businesses: ["Investor", "CFO"],
 };
 
-export function generateAgentPerspectives(
+export async function generateAgentPerspectives(
   ecosystem: Ecosystem,
   nodeId: string,
   decision: string
-): AgentPerspective[] {
+): Promise<AgentPerspective[]> {
   const node = ecosystem.nodes.find((n) => n.id === nodeId);
   if (!node) return [];
 
@@ -376,6 +412,31 @@ export function generateAgentPerspectives(
     NODE_AGENT_MAP[nodeId] ||
     NODE_AGENT_MAP[node.name.toLowerCase()] ||
     (["CFO", "Operations Manager"] as AgentRole[]);
+
+  if (isOpenRouterConfigured()) {
+    try {
+      const parsed = await openRouterJSON<{ perspectives: AgentPerspective[] }>([
+        {
+          role: "system",
+          content: `You are Butterfly AI generating department agent perspectives. Return JSON with perspectives array. Each item needs: role (one of CFO, Customer, Operations Manager, Marketing Director, Engineer, Investor), nodeId, nodeName, perspective (1-2 sentences in that role's voice), sentiment (positive|negative|neutral|caution).`,
+        },
+        {
+          role: "user",
+          content: `Ecosystem: ${ecosystem.name}\nNode: ${node.name} — ${node.description}\nDecision: ${decision}\nGenerate perspectives for roles: ${roles.join(", ")}`,
+        },
+      ]);
+
+      if (parsed?.perspectives?.length) {
+        return parsed.perspectives.map((p) => ({
+          ...p,
+          nodeId,
+          nodeName: node.name,
+        }));
+      }
+    } catch {
+      // Fall through to templates
+    }
+  }
 
   const sentiments: AgentPerspective["sentiment"][] = [
     "caution",

@@ -13,31 +13,47 @@ Butterfly AI is a decision impact simulator that transforms organisational decis
 - **AI Department Agents** — CFO, Customer, Operations, Marketing, Engineer, and Investor perspectives
 - **Scenario Comparison** — Compare multiple decision pathways side by side
 - **Business Value Dashboard** — Quantified ROI and value drivers
+- **Live Ripple Feed** — Supabase-powered feed of recent simulations across the hackathon
 
 ## Tech Stack
 
-- **Frontend:** Next.js 15, React, TypeScript, Tailwind CSS, Framer Motion, React Flow
+- **Frontend:** Next.js 16, React, TypeScript, Tailwind CSS, Framer Motion, React Flow
 - **Backend:** Next.js API Routes
-- **AI:** OpenAI integration with intelligent mock fallbacks
+- **AI:** [OpenRouter](https://openrouter.ai) with intelligent mock fallbacks
+- **Database:** [Supabase](https://supabase.com) for ecosystem & simulation persistence
 
 ## Getting Started
 
 ```bash
+cp .env.example .env.local
 npm install
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000) to view the app.
 
-### Optional: Enable Live AI
+### Environment Variables
 
-Set your OpenAI API key to enable live LLM-powered ecosystem generation:
+Copy `.env.example` to `.env.local` and fill in:
 
-```bash
-OPENAI_API_KEY=your_key_here
-```
+| Variable | Description |
+|----------|-------------|
+| `OPENROUTER_API_KEY` | OpenRouter API key for live AI |
+| `OPENROUTER_MODEL` | Model slug (default: `google/gemini-2.0-flash-001`) |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon key (client) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase service role key (server writes) |
+| `NEXT_PUBLIC_APP_URL` | App URL for OpenRouter referrer |
 
-Without an API key, the app uses realistic mock responses for demo scenarios.
+Without API keys, the app uses realistic mock responses for demo scenarios.
+
+### Supabase Setup
+
+1. Create a free project at [supabase.com](https://supabase.com)
+2. Run the SQL in `supabase/schema.sql` in the SQL Editor
+3. Copy your project URL and keys into `.env.local`
+
+Every ecosystem and simulation is automatically saved to Supabase and appears on the **Live Ripple Feed** on the landing page.
 
 ## Demo Scenarios
 
@@ -50,23 +66,18 @@ Without an API key, the app uses realistic mock responses for demo scenarios.
 
 ```
 src/
-├── app/                    # Next.js pages and API routes
-│   ├── api/
-│   │   ├── ecosystem/      # Ecosystem generation
-│   │   ├── simulate/       # Decision simulation
-│   │   └── agents/         # AI agent perspectives
-│   ├── simulate/           # Main simulation experience
-│   └── page.tsx            # Landing page
-├── components/
-│   ├── landing/            # Hero, use cases, value dashboard
-│   ├── ecosystem/          # Graph, nodes, creation
-│   ├── simulation/         # Decision input, ripple, impact
-│   └── agents/             # Department agent perspectives
+├── app/api/
+│   ├── ecosystem/      # Generate + persist ecosystems
+│   ├── simulate/       # Run + persist simulations
+│   ├── agents/         # OpenRouter agent perspectives
+│   └── simulations/    # Live feed from Supabase
 ├── lib/
-│   ├── ai-service.ts       # AI simulation engine
-│   ├── mock-data.ts        # Pre-built ecosystems
-│   └── ripple-engine.ts    # Animation state machine
-└── types/                  # TypeScript definitions
+│   ├── openrouter.ts   # OpenRouter client
+│   ├── supabase-service.ts  # Supabase persistence
+│   ├── ai-service.ts   # AI simulation engine
+│   └── ripple-engine.ts
+supabase/
+└── schema.sql          # Database schema
 ```
 
 ## Future Integrations
