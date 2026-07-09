@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   ReactFlow,
   Background,
   Controls,
   MiniMap,
-  useNodesState,
-  useEdgesState,
+  useReactFlow,
+  ReactFlowProvider,
   type Node,
   type Edge,
   MarkerType,
@@ -17,6 +17,8 @@ import { EcosystemNode, type EcosystemNodeData } from "./EcosystemNode";
 import type { Ecosystem } from "@/types";
 
 const nodeTypes = { ecosystem: EcosystemNode };
+const EMPTY_ACTIVE = new Set<string>();
+const EMPTY_HEALTH: Record<string, number> = {};
 
 interface EcosystemGraphProps {
   ecosystem: Ecosystem;
@@ -57,45 +59,52 @@ function layoutNodes(ecosystem: Ecosystem): Node[] {
   });
 }
 
-export function EcosystemGraph({
-  ecosystem,
-  activeNodes = new Set(),
-  pulsingNode = null,
-  healthOverrides = {},
-  onNodeClick,
-}: EcosystemGraphProps) {
-  const initialNodes = useMemo(() => layoutNodes(ecosystem), [ecosystem]);
-  const initialEdges: Edge[] = useMemo(
-    () =>
-      ecosystem.edges.map((edge) => ({
-        id: edge.id,
-        source: edge.source,
-        target: edge.target,
-        animated: activeNodes.has(edge.source) || activeNodes.has(edge.target),
-        style: {
-          stroke:
-            activeNodes.has(edge.source) || activeNodes.has(edge.target)
-              ? "#a78bfa"
-              : "rgba(255,255,255,0.15)",
-          strokeWidth:
-            activeNodes.has(edge.source) || activeNodes.has(edge.target) ? 2 : 1,
-        },
-        markerEnd: {
-          type: MarkerType.ArrowClosed,
-          color:
-            activeNodes.has(edge.source) || activeNodes.has(edge.target)
-              ? "#a78bfa"
-              : "rgba(255,255,255,0.3)",
-        },
-      })),
-    [ecosystem.edges, activeNodes]
-  );
+function buildEdges(ecosystem: Ecosystem, activeNodes: Set<string>): Edge[] {
+  return ecosystem.edges.map((edge) => {
+    const isActive = activeNodes.has(edge.source) || activeNodes.has(edge.target);
+    return {
+      id: edge.id,
+      source: edge.source,
+      target: edge.target,
+      animated: isActive,
+      style: {
+        stroke: isActive ? "#a78bfa" : "rgba(255,255,255,0.15)",
+        strokeWidth: isActive ? 2 : 1,
+      },
+      markerEnd: {
+        type: MarkerType.ArrowClosed,
+        color: isActive ? "#a78bfa" : "rgba(255,255,255,0.3)",
+      },
+    };
+  });
+}
 
-  const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
-  const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
+function FitViewOnce({ ecosystemId }: { ecosystemId: string }) {
+  const { fitView } = useReactFlow();
+  const lastId = useRef<string | null>(null);
 
   useEffect(() => {
-    setNodes(
+    if (lastId.current === ecosystemId) return;
+    lastId.current = ecosystemId;
+    const timer = setTimeout(() => fitView({ padding: 0.2 }), 100);
+    return () => clearTimeout(timer);
+  }, [ecosystemId, fitView]);
+
+  return null;
+}
+
+function EcosystemGraphInner({
+  ecosystem,
+  activeNodes = EMPTY_ACTIVE,
+  pulsingNode = null,
+  healthOverrides = EMPTY_HEALTH,
+  onNodeClick,
+}: EcosystemGraphProps) {
+  const activeKey = useMemo(() => [...activeNodes].sort().join(","), [activeNodes]);
+  const healthKey = useMemo(() => JSON.stringify(healthOverrides), [healthOverrides]);
+
+  const nodes = useMemo(
+    () =>
       layoutNodes(ecosystem).map((node) => ({
         ...node,
         data: {
@@ -104,35 +113,16 @@ export function EcosystemGraph({
           isPulsing: pulsingNode === node.id,
           displayHealth: healthOverrides[node.id],
         },
-      }))
-    );
-  }, [ecosystem, activeNodes, pulsingNode, healthOverrides, setNodes]);
+      })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- activeKey/healthKey capture Set/Record changes
+    [ecosystem, activeKey, pulsingNode, healthKey]
+  );
 
-  useEffect(() => {
-    setEdges(
-      ecosystem.edges.map((edge) => ({
-        id: edge.id,
-        source: edge.source,
-        target: edge.target,
-        animated: activeNodes.has(edge.source) || activeNodes.has(edge.target),
-        style: {
-          stroke:
-            activeNodes.has(edge.source) || activeNodes.has(edge.target)
-              ? "#a78bfa"
-              : "rgba(255,255,255,0.15)",
-          strokeWidth:
-            activeNodes.has(edge.source) || activeNodes.has(edge.target) ? 2 : 1,
-        },
-        markerEnd: {
-          type: MarkerType.ArrowClosed,
-          color:
-            activeNodes.has(edge.source) || activeNodes.has(edge.target)
-              ? "#a78bfa"
-              : "rgba(255,255,255,0.3)",
-        },
-      }))
-    );
-  }, [ecosystem.edges, activeNodes, setEdges]);
+  const edges = useMemo(
+    () => buildEdges(ecosystem, activeNodes),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ecosystem, activeKey]
+  );
 
   const handleNodeClick = useCallback(
     (_: React.MouseEvent, node: Node) => {
@@ -146,20 +136,18 @@ export function EcosystemGraph({
       <ReactFlow
         nodes={nodes}
         edges={edges}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
         onNodeClick={handleNodeClick}
         nodeTypes={nodeTypes}
-        fitView
-        fitViewOptions={{ padding: 0.2 }}
+        nodesDraggable={false}
+        nodesConnectable={false}
+        elementsSelectable
         minZoom={0.3}
         maxZoom={1.5}
         proOptions={{ hideAttribution: true }}
       >
+        <FitViewOnce ecosystemId={ecosystem.id} />
         <Background color="rgba(255,255,255,0.03)" gap={20} />
-        <Controls
-          className="!bg-white/5 !border-white/10 !rounded-xl [&>button]:!bg-transparent [&>button]:!border-white/10 [&>button]:!text-white/60 [&>button:hover]:!bg-white/10"
-        />
+        <Controls className="!bg-white/5 !border-white/10 !rounded-xl [&>button]:!bg-transparent [&>button]:!border-white/10 [&>button]:!text-white/60 [&>button:hover]:!bg-white/10" />
         <MiniMap
           className="!bg-white/5 !border-white/10 !rounded-xl"
           nodeColor={() => "#8b5cf6"}
@@ -167,5 +155,13 @@ export function EcosystemGraph({
         />
       </ReactFlow>
     </div>
+  );
+}
+
+export function EcosystemGraph(props: EcosystemGraphProps) {
+  return (
+    <ReactFlowProvider>
+      <EcosystemGraphInner {...props} />
+    </ReactFlowProvider>
   );
 }
