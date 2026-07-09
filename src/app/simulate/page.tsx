@@ -3,7 +3,7 @@
 import { useState, useCallback, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, RotateCcw } from "lucide-react";
+import { ArrowLeft, RotateCcw, Database, Check } from "lucide-react";
 import Link from "next/link";
 import { Navbar } from "@/components/landing/Navbar";
 import { CreateEcosystem } from "@/components/ecosystem/CreateEcosystem";
@@ -46,6 +46,8 @@ function SimulatePageContent() {
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
   const [currentDecision, setCurrentDecision] = useState("");
   const [demoLoaded, setDemoLoaded] = useState(false);
+  const [supabaseEcosystemId, setSupabaseEcosystemId] = useState<string | null>(null);
+  const [lastPersisted, setLastPersisted] = useState(false);
 
   const handleGenerate = useCallback(async (prompt: string, ecosystemId?: string) => {
     setLoading(true);
@@ -58,6 +60,7 @@ function SimulatePageContent() {
       const data = await res.json();
       if (data.ecosystem) {
         setEcosystem(data.ecosystem);
+        setSupabaseEcosystemId(data.supabaseId ?? null);
         setStep("ecosystem");
         setSimulationResult(null);
         setScenarios([]);
@@ -100,11 +103,12 @@ function SimulatePageContent() {
         const res = await fetch("/api/simulate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ecosystem, decision, timeline }),
+          body: JSON.stringify({ ecosystem, decision, timeline, supabaseEcosystemId }),
         });
         const data = await res.json();
         if (data.result) {
           setSimulationResult(data.result);
+          setLastPersisted(Boolean(data.persisted));
         }
       } catch (error) {
         console.error("Simulation failed:", error);
@@ -113,7 +117,7 @@ function SimulatePageContent() {
         setSimulating(false);
       }
     },
-    [ecosystem]
+    [ecosystem, supabaseEcosystemId]
   );
 
   const handleRippleComplete = useCallback(
@@ -182,6 +186,8 @@ function SimulatePageContent() {
     setActiveNodes(new Set());
     setSelectedNodeId(null);
     setCurrentDecision("");
+    setSupabaseEcosystemId(null);
+    setLastPersisted(false);
   };
 
   const selectedNode = ecosystem?.nodes.find((n) => n.id === selectedNodeId) || null;
@@ -251,6 +257,14 @@ function SimulatePageContent() {
                     <span className="text-white/40 text-xs">Connections</span>
                     <p className="font-semibold">{ecosystem.edges.length}</p>
                   </GlassCard>
+                  {supabaseEcosystemId && (
+                    <GlassCard className="px-4 py-2 border-emerald-500/20">
+                      <span className="text-white/40 text-xs flex items-center gap-1">
+                        <Database className="w-3 h-3" /> Supabase
+                      </span>
+                      <p className="font-semibold text-emerald-400 text-sm">Saved</p>
+                    </GlassCard>
+                  )}
                 </div>
 
                 <EcosystemGraph
@@ -268,7 +282,15 @@ function SimulatePageContent() {
                 />
 
                 {simulationResult && !showRipple && (
-                  <ImpactSummary result={simulationResult} />
+                  <>
+                    {lastPersisted && (
+                      <div className="flex items-center gap-2 text-sm text-emerald-400/80">
+                        <Check className="w-4 h-4" />
+                        Simulation saved to Supabase — visible on the live ripple feed
+                      </div>
+                    )}
+                    <ImpactSummary result={simulationResult} />
+                  </>
                 )}
 
                 <ScenarioComparison
