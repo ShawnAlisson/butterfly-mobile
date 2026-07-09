@@ -47,13 +47,13 @@ Copy `.env.example` to `.env.local` and fill in:
 
 Without API keys, the app uses realistic mock responses for demo scenarios.
 
-### Supabase Setup
+### Supabase Setup (required for live feed)
 
 1. Create a free project at [supabase.com](https://supabase.com)
-2. Run the SQL in `supabase/schema.sql` in the SQL Editor
+2. **Run `supabase/schema.sql` in the SQL Editor** — this creates the `ecosystems` and `simulations` tables
 3. Copy your project URL and keys into `.env.local`
 
-Every ecosystem and simulation is automatically saved to Supabase and appears on the **Live Ripple Feed** on the landing page.
+Without step 2, you'll see `Could not find the table` errors in logs. The app still works — persistence and the live feed just won't activate until tables exist.
 
 ## Demo Scenarios
 

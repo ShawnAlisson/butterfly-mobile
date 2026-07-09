@@ -23,16 +23,13 @@ export async function POST(request: NextRequest) {
     }
 
     const result = await simulateDecision(ecosystem, decision, timeline || "6months");
-    const supabaseId = await saveSimulation(
-      supabaseEcosystemId ?? null,
-      ecosystem.name,
-      result
-    );
+
+    // Don't block the response on Supabase — save in background
+    void saveSimulation(supabaseEcosystemId ?? null, ecosystem.name, result);
 
     return NextResponse.json({
       result,
-      supabaseId,
-      persisted: Boolean(supabaseId),
+      persisted: false,
     });
   } catch (error) {
     console.error("Simulation error:", error);

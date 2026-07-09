@@ -12,11 +12,10 @@ export async function POST(request: NextRequest) {
     if (ecosystemId) {
       const existing = getEcosystemById(ecosystemId);
       if (existing) {
-        const supabaseId = await saveEcosystem(prompt || existing.description, existing);
+        void saveEcosystem(prompt || existing.description, existing);
         return NextResponse.json({
           ecosystem: existing,
-          supabaseId,
-          persisted: Boolean(supabaseId),
+          persisted: false,
           source: "demo",
         });
       }
@@ -27,12 +26,11 @@ export async function POST(request: NextRequest) {
     }
 
     const { ecosystem, source } = await generateEcosystem(prompt);
-    const supabaseId = await saveEcosystem(prompt, ecosystem);
+    void saveEcosystem(prompt, ecosystem);
 
     return NextResponse.json({
       ecosystem,
-      supabaseId,
-      persisted: Boolean(supabaseId),
+      persisted: false,
       source,
     });
   } catch (error) {
