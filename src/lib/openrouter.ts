@@ -1,4 +1,5 @@
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
+const OPENROUTER_TIMEOUT_MS = 15_000;
 
 export const OPENROUTER_MODEL =
   process.env.OPENROUTER_MODEL || "google/gemini-2.0-flash-001";
@@ -12,6 +13,7 @@ interface OpenRouterOptions {
   model?: string;
   temperature?: number;
   jsonMode?: boolean;
+  timeoutMs?: number;
 }
 
 export function isOpenRouterConfigured(): boolean {
@@ -24,6 +26,10 @@ export async function openRouterChat(
 ): Promise<string | null> {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) return null;
+
+  const timeoutMs = options.timeoutMs ?? OPENROUTER_TIMEOUT_MS;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const response = await fetch(OPENROUTER_URL, {
@@ -40,6 +46,7 @@ export async function openRouterChat(
         temperature: options.temperature ?? 0.7,
         ...(options.jsonMode ? { response_format: { type: "json_object" } } : {}),
       }),
+      signal: controller.signal,
     });
 
     if (!response.ok) {
@@ -50,8 +57,14 @@ export async function openRouterChat(
     const data = await response.json();
     return data.choices?.[0]?.message?.content ?? null;
   } catch (error) {
-    console.error("OpenRouter request failed:", error);
+    if (error instanceof Error && error.name === "AbortError") {
+      console.error(`OpenRouter timed out after ${timeoutMs}ms`);
+    } else {
+      console.error("OpenRouter request failed:", error);
+    }
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

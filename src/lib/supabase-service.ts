@@ -1,5 +1,8 @@
 import { getSupabaseServer, isSupabaseConfigured } from "@/lib/supabase/server";
+import { withTimeout } from "@/lib/with-timeout";
 import type { Ecosystem, SimulationResult } from "@/types";
+
+const SUPABASE_TIMEOUT_MS = 5_000;
 
 export interface SavedSimulation {
   id: string;
@@ -12,6 +15,18 @@ export interface SavedSimulation {
   top_impact?: string;
 }
 
+async function runSupabase<T>(
+  operation: () => PromiseLike<T>,
+  label: string
+): Promise<T | null> {
+  try {
+    return await withTimeout(Promise.resolve(operation()), SUPABASE_TIMEOUT_MS, label);
+  } catch (error) {
+    console.error(`${label} failed:`, error);
+    return null;
+  }
+}
+
 export async function saveEcosystem(
   prompt: string,
   ecosystem: Ecosystem
@@ -21,24 +36,28 @@ export async function saveEcosystem(
   const supabase = getSupabaseServer();
   if (!supabase) return null;
 
-  const { data, error } = await supabase
-    .from("ecosystems")
-    .insert({
-      prompt,
-      name: ecosystem.name,
-      description: ecosystem.description,
-      data: ecosystem,
-      confidence: ecosystem.confidence,
-    })
-    .select("id")
-    .single();
+  const result = await runSupabase(
+    () =>
+      supabase
+        .from("ecosystems")
+        .insert({
+          prompt,
+          name: ecosystem.name,
+          description: ecosystem.description,
+          data: ecosystem,
+          confidence: ecosystem.confidence,
+        })
+        .select("id")
+        .single(),
+    "Supabase saveEcosystem"
+  );
 
-  if (error) {
-    console.error("Supabase saveEcosystem error:", error.message);
+  if (!result || result.error) {
+    if (result?.error) console.error("Supabase saveEcosystem error:", result.error.message);
     return null;
   }
 
-  return data.id;
+  return result.data.id;
 }
 
 export async function saveSimulation(
@@ -51,25 +70,29 @@ export async function saveSimulation(
   const supabase = getSupabaseServer();
   if (!supabase) return null;
 
-  const { data, error } = await supabase
-    .from("simulations")
-    .insert({
-      ecosystem_id: ecosystemId,
-      ecosystem_name: ecosystemName,
-      decision: result.decision,
-      timeline: result.timeline,
-      result,
-      confidence: result.confidence,
-    })
-    .select("id")
-    .single();
+  const response = await runSupabase(
+    () =>
+      supabase
+        .from("simulations")
+        .insert({
+          ecosystem_id: ecosystemId,
+          ecosystem_name: ecosystemName,
+          decision: result.decision,
+          timeline: result.timeline,
+          result,
+          confidence: result.confidence,
+        })
+        .select("id")
+        .single(),
+    "Supabase saveSimulation"
+  );
 
-  if (error) {
-    console.error("Supabase saveSimulation error:", error.message);
+  if (!response || response.error) {
+    if (response?.error) console.error("Supabase saveSimulation error:", response.error.message);
     return null;
   }
 
-  return data.id;
+  return response.data.id;
 }
 
 export async function getRecentSimulations(limit = 8): Promise<SavedSimulation[]> {
@@ -78,20 +101,24 @@ export async function getRecentSimulations(limit = 8): Promise<SavedSimulation[]
   const supabase = getSupabaseServer();
   if (!supabase) return [];
 
-  const { data, error } = await supabase
-    .from("simulations")
-    .select("id, ecosystem_id, ecosystem_name, decision, timeline, confidence, result, created_at")
-    .order("created_at", { ascending: false })
-    .limit(limit);
+  const response = await runSupabase(
+    () =>
+      supabase
+        .from("simulations")
+        .select("id, ecosystem_id, ecosystem_name, decision, timeline, confidence, result, created_at")
+        .order("created_at", { ascending: false })
+        .limit(limit),
+    "Supabase getRecentSimulations"
+  );
 
-  if (error) {
-    console.error("Supabase getRecentSimulations error:", error.message);
+  if (!response || response.error) {
+    if (response?.error) console.error("Supabase getRecentSimulations error:", response.error.message);
     return [];
   }
 
-  return (data || []).map((row) => {
-    const result = row.result as SimulationResult;
-    const firstImpact = result?.directImpact?.[0];
+  return (response.data || []).map((row) => {
+    const simResult = row.result as SimulationResult;
+    const firstImpact = simResult?.directImpact?.[0];
     return {
       id: row.id,
       ecosystem_id: row.ecosystem_id,
@@ -118,11 +145,18 @@ export async function getSimulationStats(): Promise<{
   const supabase = getSupabaseServer();
   if (!supabase) return { totalSimulations: 0, totalEcosystems: 0 };
 
-  const [simRes, ecoRes] = await Promise.all([
-    supabase.from("simulations").select("id", { count: "exact", head: true }),
-    supabase.from("ecosystems").select("id", { count: "exact", head: true }),
-  ]);
+  const results = await runSupabase(
+    () =>
+      Promise.all([
+        supabase.from("simulations").select("id", { count: "exact", head: true }),
+        supabase.from("ecosystems").select("id", { count: "exact", head: true }),
+      ]),
+    "Supabase getSimulationStats"
+  );
 
+  if (!results) return { totalSimulations: 0, totalEcosystems: 0 };
+
+  const [simRes, ecoRes] = results;
   return {
     totalSimulations: simRes.count ?? 0,
     totalEcosystems: ecoRes.count ?? 0,

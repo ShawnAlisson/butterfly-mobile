@@ -48,16 +48,29 @@ function SimulatePageContent() {
   const [demoLoaded, setDemoLoaded] = useState(false);
   const [supabaseEcosystemId, setSupabaseEcosystemId] = useState<string | null>(null);
   const [lastPersisted, setLastPersisted] = useState(false);
+  const [generateError, setGenerateError] = useState<string | null>(null);
 
   const handleGenerate = useCallback(async (prompt: string, ecosystemId?: string) => {
     setLoading(true);
+    setGenerateError(null);
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 45_000);
+
     try {
       const res = await fetch("/api/ecosystem", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt, ecosystemId }),
+        signal: controller.signal,
       });
+
       const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to generate ecosystem");
+      }
+
       if (data.ecosystem) {
         setEcosystem(data.ecosystem);
         setSupabaseEcosystemId(data.supabaseId ?? null);
@@ -71,10 +84,20 @@ function SimulatePageContent() {
         if (demo) {
           setCurrentDecision(demo.decision);
         }
+      } else {
+        throw new Error("No ecosystem returned from server");
       }
     } catch (error) {
+      const message =
+        error instanceof Error && error.name === "AbortError"
+          ? "Generation timed out. Try a demo scenario or check your API keys."
+          : error instanceof Error
+            ? error.message
+            : "Failed to generate ecosystem";
+      setGenerateError(message);
       console.error("Failed to generate ecosystem:", error);
     } finally {
+      clearTimeout(timeout);
       setLoading(false);
     }
   }, []);
@@ -232,7 +255,7 @@ function SimulatePageContent() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -20 }}
               >
-                <CreateEcosystem onGenerate={handleGenerate} loading={loading} />
+                <CreateEcosystem onGenerate={handleGenerate} loading={loading} error={generateError} />
               </motion.div>
             )}
 

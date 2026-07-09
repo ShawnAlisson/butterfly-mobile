@@ -10,9 +10,10 @@ import { DEMO_SCENARIOS } from "@/lib/demo-scenarios";
 interface CreateEcosystemProps {
   onGenerate: (prompt: string, ecosystemId?: string) => void;
   loading: boolean;
+  error?: string | null;
 }
 
-export function CreateEcosystem({ onGenerate, loading }: CreateEcosystemProps) {
+export function CreateEcosystem({ onGenerate, loading, error }: CreateEcosystemProps) {
   const [prompt, setPrompt] = useState("");
 
   const examples = [
@@ -61,6 +62,11 @@ export function CreateEcosystem({ onGenerate, loading }: CreateEcosystemProps) {
             )}
           </Button>
         </div>
+        {error && (
+          <p className="mt-4 text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-3">
+            {error}
+          </p>
+        )}
       </GlassCard>
 
       <div className="mb-8">
