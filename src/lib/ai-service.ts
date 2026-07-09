@@ -11,6 +11,10 @@ import type {
 import { PREBUILT_ECOSYSTEMS } from "./mock-data";
 import { isOpenRouterConfigured, openRouterJSON } from "./openrouter";
 
+export function isPrebuiltEcosystem(ecosystemId: string): boolean {
+  return ecosystemId in PREBUILT_ECOSYSTEMS;
+}
+
 const ECOSYSTEM_TEMPLATES: Record<string, Partial<Ecosystem>> = {
   saas: PREBUILT_ECOSYSTEMS["saas-company"],
   coffee: PREBUILT_ECOSYSTEMS["coffee-shop"],
@@ -296,8 +300,9 @@ export async function simulateDecision(
 ): Promise<SimulationResult> {
   const primaryNodeId = findPrimaryNode(ecosystem, decision);
   const rippleOrder = getConnectedNodes(ecosystem, primaryNodeId);
+  const useOpenRouter = isOpenRouterConfigured() && !isPrebuiltEcosystem(ecosystem.id);
 
-  if (isOpenRouterConfigured()) {
+  if (useOpenRouter) {
     try {
       const nodeSummary = ecosystem.nodes
         .map((n) => `${n.name} (${n.metric}: ${n.metricValue}, health: ${n.healthScore}%)`)
@@ -319,7 +324,7 @@ export async function simulateDecision(
           role: "user",
           content: `Ecosystem: ${ecosystem.name}\nNodes: ${nodeSummary}\nDecision: ${decision}\nTimeline: ${timeline}\nPrimary affected node: ${primaryNodeId}\nRipple order: ${rippleOrder.join(" → ")}`,
         },
-      ]);
+      ], { timeoutMs: 8_000 });
 
       if (parsed?.directImpact?.length) {
         return {
@@ -420,7 +425,7 @@ export async function generateAgentPerspectives(
     NODE_AGENT_MAP[node.name.toLowerCase()] ||
     (["CFO", "Operations Manager"] as AgentRole[]);
 
-  if (isOpenRouterConfigured()) {
+  if (isOpenRouterConfigured() && !isPrebuiltEcosystem(ecosystem.id)) {
     try {
       const parsed = await openRouterJSON<{ perspectives: AgentPerspective[] }>([
         {
@@ -431,7 +436,7 @@ export async function generateAgentPerspectives(
           role: "user",
           content: `Ecosystem: ${ecosystem.name}\nNode: ${node.name} — ${node.description}\nDecision: ${decision}\nGenerate perspectives for roles: ${roles.join(", ")}`,
         },
-      ]);
+      ], { timeoutMs: 8_000 });
 
       if (parsed?.perspectives?.length) {
         return parsed.perspectives.map((p) => ({
