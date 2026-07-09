@@ -2,6 +2,7 @@ import { Navbar } from "@/components/landing/Navbar";
 import { Hero } from "@/components/landing/Hero";
 import { UseCases } from "@/components/landing/UseCases";
 import { ValueDashboard } from "@/components/landing/ValueDashboard";
+import { RecentSimulations } from "@/components/landing/RecentSimulations";
 
 export default function HomePage() {
   return (
@@ -10,6 +11,7 @@ export default function HomePage() {
       <main>
         <Hero />
         <UseCases />
+        <RecentSimulations />
         <ValueDashboard />
 
         <section className="py-24 px-6 text-center">

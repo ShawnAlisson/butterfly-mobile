@@ -16,10 +16,18 @@ export function Hero() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.8 }}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-violet-500/30 bg-violet-500/10 text-violet-300 text-sm mb-8"
+          className="flex flex-wrap items-center justify-center gap-3 mb-8"
         >
-          <Sparkles className="w-4 h-4" />
-          Every decision creates a ripple. Butterfly shows where it goes.
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-violet-500/30 bg-violet-500/10 text-violet-300 text-sm">
+            <Sparkles className="w-4 h-4" />
+            Every decision creates a ripple. Butterfly shows where it goes.
+          </div>
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-white/10 bg-white/5 text-white/50 text-xs">
+            AI via OpenRouter
+          </div>
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 text-emerald-300/80 text-xs">
+            Data via Supabase
+          </div>
         </motion.div>
 
         <motion.h1
